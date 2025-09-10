@@ -1,0 +1,80 @@
+- name: install prerequestes
+  apt:
+    name: openjdk-17-jdk
+    state: present  
+    update_cache: yes
+
+
+- name: add user
+  user: 
+    name: nexus
+    groups: sudo
+    append: yes 
+    shell: /bin/bash  
+
+
+- name: Create nexus install directory
+  file:
+    path: /opt/nexus
+    state: directory
+    owner: nexus
+    group: nexus
+    mode: '0755'
+
+- name: install nexus url 
+  get_url: 
+    url: https://download.sonatype.com/nexus/3/nexus-3.84.0-03-linux-x86_64.tar.gz
+    dest: /tmp/nexus-3.84.0-03
+    
+- name: extract .tar
+  unarchive:
+    src: /tmp/nexus-3.84.0-03
+    dest: /opt/nexus
+    remote_src: yes 
+
+- name: rename nexus
+  command: mv /opt/nexus/nexus-3.84.0-03 /opt/nexus/nexus 
+
+- name: passwordless
+  copy:
+    dest: /etc/sudoers.d/nexus 
+    content: "nexus ALL=(ALL) NOPASSWD:ALL\n"
+    mode: '0440'
+
+- name: change ownership
+  file:
+    path: '{{ item }}'
+    owner: nexus
+    group: nexus
+    recurse: yes
+  loop:
+    - /opt/nexus
+    - /opt/sonatype-work
+
+- name: Create systemd service file for Nexus
+  copy:
+    dest: /etc/systemd/system/nexus.service
+    content: |
+      [Unit]
+      Description=nexus service
+      After=network.target
+  
+      [Service]
+      Type=forking
+      LimitNOFILE=65536
+      User=nexus
+      Group=nexus
+      ExecStart=/opt/nexus/bin/nexus start
+      ExecStop=/opt/nexus/bin/nexus stop
+      Restart=on-abort
+
+      [Install]
+      WantedBy=multi-user.target
+  notify: Restart Nexus
+
+- name: Ensure Nexus listens on port 8081
+  lineinfile:
+    path: /opt/nexus/nexus/etc/nexus-default.properties
+    regexp: '^application-port='
+    line: 'application-port=8081'
+  notify: Restart Nexus

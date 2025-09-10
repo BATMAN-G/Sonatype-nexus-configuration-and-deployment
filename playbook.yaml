@@ -1,0 +1,6 @@
+- name: install and configure nexus
+  hosts: all 
+  become: true
+  gather_facts: false
+  roles:
+  - nexus
